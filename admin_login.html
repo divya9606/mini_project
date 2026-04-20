@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Login — TokenFlow</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="page-auth admin-auth">
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <div class="auth-header">
+            <div class="auth-icon admin-icon">⚙</div>
+            <h2>Admin Access</h2>
+            <p>Secure login for administrators only</p>
+        </div>
+        {% if error %}
+        <div class="alert alert-error">⚠ {{ error }}</div>
+        {% endif %}
+        <form method="POST" action="{{ url_for('admin_login') }}" class="auth-form">
+            <div class="form-group">
+                <label>Admin Username</label>
+                <input type="text" name="username" placeholder="admin" required autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label>Admin Password</label>
+                <input type="password" name="password" placeholder="••••••••" required>
+            </div>
+            <button type="submit" class="btn btn-admin btn-full">Access Admin Panel</button>
+        </form>
+        <div class="auth-footer">
+            <a href="{{ url_for('index') }}">← Back to Live Board</a>
+        </div>
+        <div class="admin-hint">
+            Default: <code>admin</code> / <code>admin123</code>
+        </div>
+    </div>
+</div>
+</body>
+</html>

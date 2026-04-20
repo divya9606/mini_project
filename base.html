@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}TokenFlow{% endblock %} — Smart Queue Management</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+
+{% block navbar %}
+<nav class="topnav">
+    <div class="topnav-brand">
+        <span class="brand-icon">◈</span>
+        <span class="brand-text">Token<strong>Flow</strong></span>
+    </div>
+    <div class="topnav-links">
+        <a href="{{ url_for('index') }}" class="nav-link {% if request.endpoint == 'index' %}active{% endif %}">Live Board</a>
+        {% if session.get('user_id') %}
+            <a href="{{ url_for('user_dashboard') }}" class="nav-link {% if request.endpoint == 'user_dashboard' %}active{% endif %}">My Tokens</a>
+            <span class="nav-user">👤 {{ session.get('user_name', '') }}</span>
+            <a href="{{ url_for('logout') }}" class="btn btn-ghost">Sign Out</a>
+        {% else %}
+            <a href="{{ url_for('login') }}" class="nav-link">Sign In</a>
+            <a href="{{ url_for('register') }}" class="btn btn-primary">Register</a>
+        {% endif %}
+    </div>
+</nav>
+{% endblock %}
+
+<main class="page-content">
+    {% block content %}{% endblock %}
+</main>
+
+{% block footer %}
+<footer class="site-footer">
+    <p>TokenFlow &copy; 2026 — Smart Queue Management System  by divya,selina,farzana,monisha</p>
+</footer>
+{% endblock %}
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

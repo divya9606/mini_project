@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block title %}My Tokens{% endblock %}
+{% block body_class %}page-dashboard{% endblock %}
+{% block content %}
+<div class="dashboard-layout">
+  <aside class="user-sidebar">
+    <div class="sidebar-profile">
+      <div class="avatar">{{ session.user_name[0].upper() }}</div>
+      <div class="profile-info"><strong>{{ session.user_name }}</strong><span>User Account</span></div>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="#my-tokens" class="snav-link active">📋 My Tokens</a>
+      <a href="#request-token" class="snav-link">➕ New Request</a>
+      <a href="#queue" class="snav-link">📡 Live Queue</a>
+    </nav>
+    <div class="sidebar-footer">
+      <a href="{{ url_for('logout') }}" class="btn btn-ghost btn-sm btn-full">Sign Out</a>
+    </div>
+  </aside>
+  <div class="dashboard-main">
+
+    <!-- Position-2 notification banners (loaded from server) -->
+    {% for notif in notifications %}
+    <div class="notif-banner" id="notif-{{ notif.id }}">
+      <div class="notif-icon">📱</div>
+      <div class="notif-body">
+        <strong>Almost your turn — Token {{ notif.token_number }}!</strong>
+        <span>{{ notif.message }}</span>
+      </div>
+      <button class="notif-close" onclick="dismissNotif('notif-{{ notif.id }}')">✕</button>
+    </div>
+    {% endfor %}
+    <div id="notifContainer"></div>
+
+    <!-- Stats -->
+    <div class="stats-bar">
+      <div class="stat-card"><div class="sc-icon sc-blue">📥</div><div class="sc-info"><span class="sc-num">{{ pending_count }}</span><span class="sc-label">Pending</span></div></div>
+      <div class="stat-card"><div class="sc-icon sc-green">✅</div><div class="sc-info"><span class="sc-num">{{ approved_count }}</span><span class="sc-label">Approved</span></div></div>
+      <div class="stat-card"><div class="sc-icon sc-teal">👥</div><div class="sc-info"><span class="sc-num" id="stat-waiting">{{ queue_stats.total_waiting }}</span><span class="sc-label">Queue Now</span></div></div>
+      <div class="stat-card"><div class="sc-icon sc-orange">⏱</div><div class="sc-info"><span class="sc-num" id="stat-wait">{{ queue_stats.avg_wait }}</span><span class="sc-label">Est. Min</span></div></div>
+    </div>
+
+    <!-- Live Queue Board -->
+    <div class="panel" id="queue">
+      <div class="panel-header"><h3>📡 Live Queue Board</h3><span class="live-dot"></span></div>
+      <div class="mini-board">
+        <div class="mini-now"><p class="mb-label">NOW SERVING</p>
+          <div class="token-badge-md" id="liveNowServing">{% if queue_stats.now_serving %}{{ queue_stats.now_serving.token_number }}{% else %}----{% endif %}</div>
+        </div>
+        <div class="mini-next"><p class="mb-label">NEXT TOKEN</p>
+          <div class="token-next" id="liveNextToken">{% if queue_stats.next_token %}{{ queue_stats.next_token.token_number }}{% else %}—{% endif %}</div>
+        </div>
+        <div class="mini-stats">
+          <div class="ms-item"><span class="ms-val" id="liveWaiting">{{ queue_stats.total_waiting }}</span><span class="ms-lbl">Waiting</span></div>
+          <div class="ms-item"><span class="ms-val" id="liveEstWait">{{ queue_stats.avg_wait }}</span><span class="ms-lbl">Est. Min</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Token Request -->
+    <div class="panel" id="request-token">
+      <div class="panel-header"><h3>➕ Request New Token</h3></div>
+      <form method="POST" action="{{ url_for('request_token') }}" class="token-form">
+        <div class="form-row">
+          <div class="form-group"><label>Service Type</label>
+            <select name="service_type" required>
+              <option value="" disabled selected>Select a service…</option>
+              <option>Medical Consultation</option><option>Electricity Bill Payment</option>
+              <option>Ration Card Services</option><option>Document Verification</option>
+              <option>ID Card Services</option><option>Banking Inquiry</option>
+              <option>Parcel Collection</option><option>Technical Support</option>
+              <option>General Inquiry</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Additional Details <span class="optional">(optional)</span></label>
+            <input type="text" name="description" placeholder="Describe your request briefly…">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Submit Token Request</button>
+      </form>
+    </div>
+
+    <!-- My Tokens Table -->
+    <div class="panel" id="my-tokens">
+      <div class="panel-header"><h3>📋 My Token Requests</h3><span class="refresh-hint">Auto-updates every 5s</span></div>
+      {% if requests %}
+      <div class="table-wrap">
+        <table class="data-table"><thead><tr>
+          <th>Token #</th><th>Service</th><th>Status</th><th>Queue Pos.</th><th>Est. Wait</th><th>Requested</th><th>Action</th>
+        </tr></thead>
+        <tbody id="requestsBody">
+          {% for req in requests %}
+          <tr id="user-row-{{ req.id }}">
+            <td>{% if req.token_number %}<span class="token-chip">{{ req.token_number }}</span>{% else %}<span class="na-text">—</span>{% endif %}</td>
+            <td>{{ req.service_type }}</td>
+            <td><span class="status-badge status-{{ req.status.lower() }}">
+              {% if req.status=='Pending' %}🕐{% elif req.status=='Approved' %}✅{% elif req.status=='Cancelled' %}🚫{% else %}❌{% endif %}
+              {{ req.status }}</span></td>
+            <td>
+              {% if req.queue_status=='Called' %}<span class="pos-called">🔔 Being Served</span>
+              {% elif req.queue_status=='Cancelled' %}<span class="pos-cancelled">🚫 Cancelled</span>
+              {% elif req.position %}<span class="pos-num">#{{ req.position }}</span>{% if req.position==2 %} <span class="pos-alert" title="SMS sent!">📱</span>{% endif %}
+              {% else %}<span class="na-text">—</span>{% endif %}
+            </td>
+            <td>{% if req.position and req.queue_status=='Waiting' %}{{ req.position * avg_service_time }} min{% else %}<span class="na-text">—</span>{% endif %}</td>
+            <td class="time-cell">{{ req.created_at[:16] }}</td>
+            <td>{% if req.queue_status=='Waiting' %}<button class="btn btn-cancel btn-sm" onclick="cancelToken({{ req.id }},this)">🚫 Cancel</button>{% else %}<span class="na-text">—</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody></table>
+      </div>
+      {% else %}
+      <div class="empty-state"><div class="empty-icon">📭</div><p>No token requests yet.</p><p class="empty-sub">Use the form above to request your first token.</p></div>
+      {% endif %}
+    </div>
+
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const AVG_SERVICE_TIME = {{ avg_service_time }};
+
+function cancelToken(requestId, btn) {
+  if (!confirm('Are you sure you want to cancel this token?')) return;
+  btn.disabled = true; btn.textContent = 'Cancelling…';
+  fetch('/cancel_token/' + requestId, { method: 'POST' })
+    .then(r => r.json()).then(data => {
+      if (data.success) { showToast('🚫 Token cancelled.', 'warn'); refreshUserStatus(); }
+      else { showToast('⚠ ' + data.message, 'error'); btn.disabled=false; btn.textContent='🚫 Cancel'; }
+    });
+}
+
+function dismissNotif(id) {
+  const el = document.getElementById(id);
+  if (el) { el.style.opacity='0'; el.style.transition='opacity 0.3s'; setTimeout(()=>el.remove(),300); }
+}
+
+function showNotifBanner(message, tokenNumber) {
+  const container = document.getElementById('notifContainer');
+  const div = document.createElement('div');
+  div.className = 'notif-banner notif-animated';
+  div.innerHTML = '<div class="notif-icon">📱</div><div class="notif-body"><strong>Almost your turn! Token '+tokenNumber+'</strong><span>'+message+'</span></div><button class="notif-close" onclick="this.parentElement.remove()">✕</button>';
+  container.prepend(div);
+  setTimeout(()=>{ if(div.parentNode){div.style.opacity='0';div.style.transition='opacity 0.3s';setTimeout(()=>div.remove(),300);} },15000);
+}
+
+function refreshUserStatus() {
+  fetch('/api/user/status').then(r=>r.json()).then(data => {
+    const q = data.queue;
+    document.getElementById('liveWaiting').textContent  = q.total_waiting;
+    document.getElementById('liveEstWait').textContent  = q.avg_wait;
+    document.getElementById('stat-waiting').textContent = q.total_waiting;
+    document.getElementById('stat-wait').textContent    = q.avg_wait;
+    document.getElementById('liveNowServing').textContent = q.now_serving ? q.now_serving.token_number : '----';
+    document.getElementById('liveNextToken').textContent  = q.next_token  ? q.next_token.token_number  : '—';
+
+    if (data.new_notifications && data.new_notifications.length > 0)
+      data.new_notifications.forEach(n => showNotifBanner(n.message, n.token_number));
+
+    const tbody = document.getElementById('requestsBody');
+    if (!tbody || !data.requests.length) return;
+    const icons = {'Pending':'🕐','Approved':'✅','Cancelled':'🚫','Rejected':'❌'};
+    tbody.innerHTML = data.requests.map(req => {
+      const chip = req.token_number ? '<span class="token-chip">'+req.token_number+'</span>' : '<span class="na-text">—</span>';
+      let pos = '<span class="na-text">—</span>';
+      if (req.queue_status==='Called') pos='<span class="pos-called">🔔 Being Served</span>';
+      else if (req.queue_status==='Cancelled') pos='<span class="pos-cancelled">🚫 Cancelled</span>';
+      else if (req.position) { pos='<span class="pos-num">#'+req.position+'</span>'; if(req.position==2) pos+=' <span class="pos-alert" title="SMS sent!">📱</span>'; }
+      const wait = (req.position && req.queue_status==='Waiting') ? req.position*AVG_SERVICE_TIME+' min' : '<span class="na-text">—</span>';
+      const action = (req.queue_status==='Waiting') ? '<button class="btn btn-cancel btn-sm" onclick="cancelToken('+req.id+',this)">🚫 Cancel</button>' : '<span class="na-text">—</span>';
+      return '<tr id="user-row-'+req.id+'"><td>'+chip+'</td><td>'+req.service_type+'</td><td><span class="status-badge status-'+req.status.toLowerCase()+'">'+(icons[req.status]||'')+' '+req.status+'</span></td><td>'+pos+'</td><td>'+wait+'</td><td class="time-cell">—</td><td>'+action+'</td></tr>';
+    }).join('');
+  });
+}
+setInterval(refreshUserStatus, 5000);
+
+function showToast(msg, type='success') {
+  const t=document.getElementById('toast'); t.textContent=msg; t.className='toast toast-'+type+' show';
+  clearTimeout(t._timer); t._timer=setTimeout(()=>t.classList.remove('show'),3500);
+}
+</script>
+{% endblock %}

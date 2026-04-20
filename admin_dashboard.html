@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard — TokenFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="page-admin">
+<div class="admin-layout">
+
+  <!-- Sidebar -->
+  <aside class="admin-sidebar">
+    <div class="as-brand"><span class="brand-icon">◈</span><span>Token<strong>Flow</strong></span></div>
+    <nav class="as-nav">
+      <a href="#overview"      class="as-link active" onclick="showSection('overview',this)"><span class="as-icon">📊</span> Overview</a>
+      <a href="#pending"       class="as-link"        onclick="showSection('pending',this)"><span class="as-icon">🕐</span> Pending <span class="badge-count" id="sidebarPending">{{ pending_count }}</span></a>
+      <a href="#queue"         class="as-link"        onclick="showSection('queue',this)"><span class="as-icon">📡</span> Live Queue</a>
+      <a href="#cancelled"     class="as-link"        onclick="showSection('cancelled',this)"><span class="as-icon">🚫</span> Cancelled <span class="badge-count badge-red" id="sidebarCancelled">{{ cancelled_count }}</span></a>
+      <a href="#all-requests"  class="as-link"        onclick="showSection('all-requests',this)"><span class="as-icon">📋</span> All Requests</a>
+    </nav>
+    <div class="as-footer">
+      <div class="admin-profile">
+        <div class="adm-avatar">A</div>
+        <div><strong>{{ session.admin_name }}</strong><span>Administrator</span></div>
+      </div>
+      <a href="{{ url_for('admin_logout') }}" class="btn btn-ghost btn-sm btn-full mt-1">Sign Out</a>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="admin-main">
+    <div class="admin-topbar">
+      <h1 class="atb-title">Admin Dashboard</h1>
+      <div class="atb-right"><span class="live-dot"></span><span class="live-text">Live</span><span class="atb-time" id="currentTime"></span></div>
+    </div>
+
+    <!-- ── OVERVIEW ── -->
+    <section class="admin-section" id="overview">
+      <div class="admin-stats-grid">
+        <div class="astat-card astat-blue"><div class="asc-icon">👥</div><div class="asc-body"><span class="asc-num">{{ user_count }}</span><span class="asc-label">Total Users</span></div></div>
+        <div class="astat-card astat-yellow"><div class="asc-icon">🕐</div><div class="asc-body"><span class="asc-num" id="ov-pending">{{ pending_count }}</span><span class="asc-label">Pending</span></div></div>
+        <div class="astat-card astat-green"><div class="asc-icon">✅</div><div class="asc-body"><span class="asc-num" id="ov-approved">{{ approved_count }}</span><span class="asc-label">Approved</span></div></div>
+        <div class="astat-card astat-red"><div class="asc-icon">🚫</div><div class="asc-body"><span class="asc-num" id="ov-cancelled">{{ cancelled_count }}</span><span class="asc-label">Cancelled</span></div></div>
+      </div>
+
+      <!-- Queue Control -->
+      <div class="queue-control-panel">
+        <div class="qcp-left">
+          <div class="qcp-block">
+            <p class="qcp-label">NOW SERVING</p>
+            <div class="token-badge-xl" id="adm-nowServing">{% if queue_stats.now_serving %}{{ queue_stats.now_serving.token_number }}{% else %}----{% endif %}</div>
+            <p class="qcp-sub" id="adm-servingName">{% if queue_stats.now_serving %}{{ queue_stats.now_serving.name }} — {{ queue_stats.now_serving.service_type }}{% else %}No active token{% endif %}</p>
+          </div>
+          <div class="qcp-block">
+            <p class="qcp-label">NEXT TOKEN</p>
+            <div class="token-next-xl" id="adm-nextToken">{% if queue_stats.next_token %}{{ queue_stats.next_token.token_number }}{% else %}—{% endif %}</div>
+          </div>
+        </div>
+        <div class="qcp-right">
+          <div class="qcp-stats">
+            <div class="qs-item"><span class="qs-num" id="adm-waiting">{{ queue_stats.total_waiting }}</span><span class="qs-lbl">Waiting</span></div>
+            <div class="qs-item"><span class="qs-num" id="adm-done">{{ queue_stats.completed_today }}</span><span class="qs-lbl">Done Today</span></div>
+            <div class="qs-item"><span class="qs-num" id="adm-cancelled-today">{{ queue_stats.cancelled_today }}</span><span class="qs-lbl">Cancelled Today</span></div>
+          </div>
+          <button class="btn btn-call-next" id="callNextBtn" onclick="callNextToken()">🔔 Call Next Token</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── PENDING ── -->
+    <section class="admin-section hidden" id="pending">
+      <div class="panel">
+        <div class="panel-header"><h3>🕐 Pending Token Requests</h3><span class="refresh-hint">Auto-updates every 5s</span></div>
+        {% set pending_reqs = all_requests | selectattr("status","equalto","Pending") | list %}
+        {% if pending_reqs %}
+        <div class="table-wrap"><table class="data-table"><thead><tr>
+          <th>User</th><th>Phone</th><th>Service</th><th>Description</th><th>Requested</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="pendingBody">
+          {% for req in pending_reqs %}
+          <tr id="req-row-{{ req.id }}">
+            <td><strong>{{ req.name }}</strong></td><td>{{ req.phone }}</td>
+            <td>{{ req.service_type }}</td><td>{{ req.description or '—' }}</td>
+            <td class="time-cell">{{ req.created_at[:16] }}</td>
+            <td class="action-cell" id="actions-{{ req.id }}">
+              <button class="btn btn-approve btn-sm" onclick="askApprove({{ req.id }}, '{{ req.name }}', '{{ req.service_type }}')">✓ Approve</button>
+              <button class="btn btn-reject  btn-sm" onclick="askReject({{ req.id }}, '{{ req.name }}')">✗ Reject</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody></table></div>
+        {% else %}
+        <div class="empty-state" id="pendingEmpty"><div class="empty-icon">✅</div><p>All clear — no pending requests.</p></div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- ── ACTION CONFIRMATION MODAL ── -->
+    <div class="modal-overlay hidden" id="actionModal">
+      <div class="modal-box">
+        <div class="modal-icon" id="actionModalIcon">✅</div>
+        <h3 id="actionModalTitle">Confirm Action</h3>
+        <p id="actionModalMsg">Are you sure?</p>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" onclick="closeActionModal()">Cancel</button>
+          <button class="btn" id="actionModalConfirmBtn" onclick="doAction()">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── LIVE QUEUE ── -->
+    <section class="admin-section hidden" id="queue">
+      <div class="panel">
+        <div class="panel-header"><h3>📡 Live Queue List</h3><button class="btn btn-call-next btn-sm" onclick="callNextToken()">🔔 Call Next</button></div>
+        {% if queue_stats.waiting %}
+        <div class="table-wrap"><table class="data-table"><thead><tr>
+          <th>Token #</th><th>Position</th><th>User</th><th>Service</th><th>Est. Wait</th><th>Status</th>
+        </tr></thead>
+        <tbody id="queueBody">
+          {% for item in queue_stats.waiting %}
+          <tr>
+            <td><span class="token-chip">{{ item.token_number }}</span></td>
+            <td><span class="pos-num">#{{ item.position }}</span>
+                {% if item.position == 2 %}<span class="pos-alert" title="SMS notification sent">📱</span>{% endif %}</td>
+            <td>{{ item.name }}</td><td>{{ item.service_type }}</td>
+            <td>{{ item.position * 5 }} min</td>
+            <td><span class="status-badge status-approved">⏳ Waiting</span></td>
+          </tr>
+          {% endfor %}
+        </tbody></table></div>
+        {% else %}
+        <div class="empty-state"><div class="empty-icon">📭</div><p>Queue is empty.</p></div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- ── CANCELLED ── -->
+    <section class="admin-section hidden" id="cancelled">
+      <div class="panel">
+        <div class="panel-header"><h3>🚫 Cancelled Tokens</h3><span class="refresh-hint">Tokens cancelled by users</span></div>
+        {% set cancelled_reqs = all_requests | selectattr("status","equalto","Cancelled") | list %}
+        {% if cancelled_reqs %}
+        <div class="table-wrap"><table class="data-table"><thead><tr>
+          <th>Token #</th><th>User</th><th>Phone</th><th>Service</th><th>Cancelled At</th><th>Status</th>
+        </tr></thead>
+        <tbody id="cancelledBody">
+          {% for req in cancelled_reqs %}
+          <tr>
+            <td>{% if req.token_number %}<span class="token-chip token-chip-cancelled">{{ req.token_number }}</span>{% else %}<span class="na-text">—</span>{% endif %}</td>
+            <td><strong>{{ req.name }}</strong></td><td>{{ req.phone }}</td>
+            <td>{{ req.service_type }}</td>
+            <td class="time-cell">{% if req.cancelled_at %}{{ req.cancelled_at[:16] }}{% else %}—{% endif %}</td>
+            <td><span class="status-badge status-cancelled">🚫 Cancelled by User</span></td>
+          </tr>
+          {% endfor %}
+        </tbody></table></div>
+        {% else %}
+        <div class="empty-state"><div class="empty-icon">✅</div><p>No cancelled tokens yet.</p></div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- ── ALL REQUESTS ── -->
+    <section class="admin-section hidden" id="all-requests">
+      <div class="panel">
+        <div class="panel-header"><h3>📋 All Token Requests</h3>
+          <select id="statusFilter" onchange="filterTable()">
+            <option value="">All Statuses</option>
+            <option value="Pending">Pending</option><option value="Approved">Approved</option>
+            <option value="Rejected">Rejected</option><option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="table-wrap"><table class="data-table"><thead><tr>
+          <th>Token #</th><th>User</th><th>Phone</th><th>Service</th><th>Status</th><th>Queue Pos.</th><th>Requested</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="allRequestsBody">
+          {% for req in all_requests %}
+          <tr data-status="{{ req.status }}" id="all-req-{{ req.id }}">
+            <td>{% if req.token_number %}<span class="token-chip {% if req.queue_status=='Cancelled' %}token-chip-cancelled{% endif %}">{{ req.token_number }}</span>{% else %}<span class="na-text">—</span>{% endif %}</td>
+            <td><strong>{{ req.name }}</strong></td><td>{{ req.phone }}</td>
+            <td>{{ req.service_type }}</td>
+            <td><span class="status-badge status-{{ req.status.lower() }}">
+              {% if req.status=='Pending' %}🕐{% elif req.status=='Approved' %}✅{% elif req.status=='Cancelled' %}🚫{% else %}❌{% endif %}
+              {{ req.status }}</span></td>
+            <td>{% if req.queue_status=='Cancelled' %}<span class="pos-cancelled">🚫 Cancelled</span>{% elif req.position %}<span class="pos-num">#{{ req.position }}</span>{% else %}<span class="na-text">—</span>{% endif %}</td>
+            <td class="time-cell">{{ req.created_at[:16] }}</td>
+            <td class="action-cell">
+              {% if req.status == 'Pending' %}
+              <button class="btn btn-approve btn-sm" onclick="approveToken({{ req.id }})">✓</button>
+              <button class="btn btn-reject  btn-sm" onclick="rejectToken({{ req.id }})">✗</button>
+              {% else %}<span class="na-text">Processed</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody></table></div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script>
+function showSection(id, el) {
+  document.querySelectorAll('.admin-section').forEach(s=>s.classList.add('hidden'));
+  document.querySelectorAll('.as-link').forEach(l=>l.classList.remove('active'));
+  document.getElementById(id).classList.remove('hidden');
+  if(el) el.classList.add('active');
+  event.preventDefault();
+}
+
+function updateClock() {
+  const now=new Date();
+  document.getElementById('currentTime').textContent=now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+setInterval(updateClock,1000); updateClock();
+
+// ── Modal-based Approve / Reject (no browser confirm()) ──
+let pendingAction = null; // { type: 'approve'|'reject', id, name }
+
+function askApprove(id, name, service) {
+  pendingAction = { type: 'approve', id };
+  document.getElementById('actionModalIcon').textContent  = '✅';
+  document.getElementById('actionModalTitle').textContent = 'Approve Request?';
+  document.getElementById('actionModalMsg').textContent   = `Approve token for ${name} — ${service}?`;
+  const btn = document.getElementById('actionModalConfirmBtn');
+  btn.className = 'btn btn-approve';
+  btn.textContent = '✓ Yes, Approve';
+  document.getElementById('actionModal').classList.remove('hidden');
+  pauseRefresh();
+}
+
+function askReject(id, name) {
+  pendingAction = { type: 'reject', id };
+  document.getElementById('actionModalIcon').textContent  = '❌';
+  document.getElementById('actionModalTitle').textContent = 'Reject Request?';
+  document.getElementById('actionModalMsg').textContent   = `Reject the token request from ${name}?`;
+  const btn = document.getElementById('actionModalConfirmBtn');
+  btn.className = 'btn btn-reject';
+  btn.textContent = '✗ Yes, Reject';
+  document.getElementById('actionModal').classList.remove('hidden');
+  pauseRefresh();
+}
+
+function closeActionModal() {
+  document.getElementById('actionModal').classList.add('hidden');
+  pendingAction = null;
+  resumeRefresh();
+}
+
+function doAction() {
+  if (!pendingAction) return;
+  const { type, id } = pendingAction;
+  const confirmBtn = document.getElementById('actionModalConfirmBtn');
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = 'Processing…';
+
+  const url = type === 'approve' ? `/admin/approve/${id}` : `/admin/reject/${id}`;
+
+  fetch(url, { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+      closeActionModal();
+      if (data.success) {
+        if (type === 'approve') {
+          showToast(`✅ Token ${data.token_number} approved! Position #${data.position}`);
+        } else {
+          showToast('❌ Request rejected.', 'warn');
+        }
+        // Visually mark row as processed instead of removing instantly
+        markRowProcessed(id, type);
+        setTimeout(() => { removeReqRow(id); refreshAdminData(); }, 800);
+      } else {
+        showToast('⚠ ' + (data.message || 'Something went wrong.'), 'error');
+      }
+      confirmBtn.disabled = false;
+    })
+    .catch(() => {
+      closeActionModal();
+      showToast('⚠ Network error. Please try again.', 'error');
+      confirmBtn.disabled = false;
+    });
+}
+
+function markRowProcessed(id, type) {
+  const row = document.getElementById('req-row-' + id);
+  if (!row) return;
+  row.style.background = type === 'approve'
+    ? 'rgba(0,201,167,0.08)'
+    : 'rgba(224,85,85,0.08)';
+  const actionCell = document.getElementById('actions-' + id);
+  if (actionCell) {
+    actionCell.innerHTML = type === 'approve'
+      ? '<span style="color:var(--teal);font-weight:600">✅ Approved</span>'
+      : '<span style="color:var(--red);font-weight:600">❌ Rejected</span>';
+  }
+}
+
+function approveToken(id) { askApprove(id, 'this user', ''); }
+function rejectToken(id)  { askReject(id, 'this user'); }
+
+// ── Refresh pause/resume so modal doesn't get interrupted ──
+let refreshInterval = null;
+function pauseRefresh()  { clearInterval(refreshInterval); refreshInterval = null; }
+function resumeRefresh() {
+  if (!refreshInterval) refreshInterval = setInterval(refreshAdminData, 5000);
+}
+// Close modal on backdrop click
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('actionModal').addEventListener('click', function(e) {
+    if (e.target === this) closeActionModal();
+  });
+});
+
+function removeReqRow(id) {
+  ['req-row-','all-req-'].forEach(prefix=>{
+    const row=document.getElementById(prefix+id);
+    if(row){row.style.opacity='0';row.style.transition='opacity 0.3s';setTimeout(()=>row.remove(),300);}
+  });
+}
+
+function callNextToken() {
+  const btn = document.getElementById('callNextBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Calling…'; }
+  fetch('/admin/call_next', { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+      if (data.success) {
+        let msg = `🔔 Now calling: ${data.token_number}`;
+        if (data.email_sent && data.email_to) {
+          msg += ` — 📧 Email sent to ${data.email_to}`;
+        }
+        showToast(msg, 'success');
+      } else {
+        showToast('📭 No tokens in queue.', 'warn');
+      }
+      if (btn) { btn.disabled = false; btn.textContent = '🔔 Call Next Token'; }
+      refreshAdminData();
+    })
+    .catch(() => {
+      if (btn) { btn.disabled = false; btn.textContent = '🔔 Call Next Token'; }
+      showToast('⚠ Network error.', 'error');
+    });
+}
+
+function refreshAdminData() {
+  fetch('/api/admin/queue').then(r=>r.json()).then(data=>{
+    const q=data.queue;
+    document.getElementById('adm-waiting').textContent        = q.total_waiting;
+    document.getElementById('adm-done').textContent           = q.completed_today;
+    document.getElementById('adm-cancelled-today').textContent= q.cancelled_today;
+    document.getElementById('ov-cancelled').textContent       = q.cancelled_today;
+    const pc=data.requests.filter(r=>r.req_status==='Pending').length;
+    document.getElementById('ov-pending').textContent   = pc;
+    document.getElementById('sidebarPending').textContent = pc;
+    const cc=data.requests.filter(r=>r.req_status==='Cancelled').length;
+    document.getElementById('sidebarCancelled').textContent = cc;
+
+    if(q.now_serving){
+      document.getElementById('adm-nowServing').textContent  = q.now_serving.token_number;
+      document.getElementById('adm-servingName').textContent = q.now_serving.name+' — '+q.now_serving.service_type;
+    } else {
+      document.getElementById('adm-nowServing').textContent  = '----';
+      document.getElementById('adm-servingName').textContent = 'No active token';
+    }
+    document.getElementById('adm-nextToken').textContent = q.next_token ? q.next_token.token_number : '—';
+
+    // Rebuild queue body
+    const qBody=document.getElementById('queueBody');
+    if(qBody) qBody.innerHTML = q.waiting.length===0 ? '' : q.waiting.map(item=>`
+      <tr>
+        <td><span class="token-chip">${item.token_number}</span></td>
+        <td><span class="pos-num">#${item.position}</span>${item.position==2?' <span class="pos-alert" title="SMS sent">📱</span>':''}</td>
+        <td>${item.name}</td><td>${item.service_type}</td>
+        <td>${item.position*5} min</td>
+        <td><span class="status-badge status-approved">⏳ Waiting</span></td>
+      </tr>`).join('');
+
+    // Rebuild cancelled body
+    const cBody=document.getElementById('cancelledBody');
+    if(cBody){
+      const cRows=data.requests.filter(r=>r.req_status==='Cancelled');
+      cBody.innerHTML=cRows.length===0?'':cRows.map(r=>`
+        <tr>
+          <td>${r.token_number?'<span class="token-chip token-chip-cancelled">'+r.token_number+'</span>':'—'}</td>
+          <td><strong>${r.name}</strong></td><td>${r.phone}</td>
+          <td>${r.service_type}</td>
+          <td class="time-cell">${r.cancelled_at?r.cancelled_at.substring(0,16):'—'}</td>
+          <td><span class="status-badge status-cancelled">🚫 Cancelled by User</span></td>
+        </tr>`).join('');
+    }
+  });
+}
+
+function filterTable() {
+  const val=document.getElementById('statusFilter').value;
+  document.querySelectorAll('#allRequestsBody tr').forEach(row=>{
+    row.style.display=(!val||row.dataset.status===val)?'':'none';
+  });
+}
+
+function showToast(msg,type='success'){
+  const t=document.getElementById('toast'); t.textContent=msg; t.className='toast toast-'+type+' show';
+  clearTimeout(t._timer); t._timer=setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+resumeRefresh(); // start auto-refresh (pauses when modal is open)
+</script>
+</body>
+</html>

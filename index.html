@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Live Queue Board{% endblock %}
+{% block body_class %}page-index{% endblock %}
+
+{% block content %}
+<section class="hero-section">
+    <div class="hero-content">
+        <div class="hero-badge">Real-Time Queue</div>
+        <h1 class="hero-title">Smart Token<br><span class="accent">Management</span></h1>
+        <p class="hero-sub">Efficient, transparent, and fair token-based queue management for hospitals, offices, and service centers.</p>
+        <div class="hero-actions">
+            <a href="{{ url_for('register') }}" class="btn btn-primary btn-lg">Request a Token</a>
+            <a href="{{ url_for('admin_login') }}" class="btn btn-ghost btn-lg">Admin Panel</a>
+        </div>
+    </div>
+    <div class="hero-display">
+        <div class="display-board" id="liveBoard">
+            <div class="board-header">
+                <span class="board-dot"></span>
+                LIVE QUEUE BOARD
+            </div>
+            <div class="now-serving-section">
+                <p class="board-label">NOW SERVING</p>
+                <div class="token-badge-large" id="nowServingToken">
+                    {% if stats.now_serving %}
+                        {{ stats.now_serving.token_number }}
+                    {% else %}
+                        ----
+                    {% endif %}
+                </div>
+                <p class="serving-name" id="nowServingName">
+                    {% if stats.now_serving %}{{ stats.now_serving.name }}{% else %}No active token{% endif %}
+                </p>
+            </div>
+            <div class="board-stats-row">
+                <div class="board-stat">
+                    <span class="bstat-num" id="totalWaiting">{{ stats.total_waiting }}</span>
+                    <span class="bstat-label">Waiting</span>
+                </div>
+                <div class="board-stat">
+                    <span class="bstat-num" id="estWait">{{ stats.avg_wait }}</span>
+                    <span class="bstat-label">Est. Min</span>
+                </div>
+                <div class="board-stat">
+                    <span class="bstat-num" id="doneToday">{{ stats.completed_today }}</span>
+                    <span class="bstat-label">Done Today</span>
+                </div>
+            </div>
+            {% if stats.next_token %}
+            <div class="next-token-row">
+                <span class="next-label">NEXT UP</span>
+                <span class="next-token-num" id="nextTokenNum">{{ stats.next_token.token_number }}</span>
+            </div>
+            {% else %}
+            <div class="next-token-row">
+                <span class="next-label">NEXT UP</span>
+                <span class="next-token-num" id="nextTokenNum">—</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<section class="features-section">
+    <div class="container">
+        <h2 class="section-title">How It Works</h2>
+        <div class="steps-grid">
+            <div class="step-card">
+                <div class="step-num">01</div>
+                <h3>Register & Sign In</h3>
+                <p>Create your account and log in to access the token request system.</p>
+            </div>
+            <div class="step-card">
+                <div class="step-num">02</div>
+                <h3>Request a Token</h3>
+                <p>Submit your service request with details. It goes to admin for review.</p>
+            </div>
+            <div class="step-card">
+                <div class="step-num">03</div>
+                <h3>Wait for Approval</h3>
+                <p>Admin reviews and approves your request. You get a numbered token.</p>
+            </div>
+            <div class="step-card">
+                <div class="step-num">04</div>
+                <h3>Track Your Queue</h3>
+                <p>See your position, estimated wait time, and get notified when called.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="services-section">
+    <div class="container">
+        <h2 class="section-title">Available Services</h2>
+        <div class="services-grid">
+            <div class="service-tag">🏥 Medical Consultation</div>
+            <div class="service-tag">⚡ Electricity Bill</div>
+            <div class="service-tag">🌾 Ration Services</div>
+            <div class="service-tag">📋 Document Verification</div>
+            <div class="service-tag">💳 ID Card Services</div>
+            <div class="service-tag">🏦 Banking Inquiry</div>
+            <div class="service-tag">📦 Parcel Collection</div>
+            <div class="service-tag">🔧 Technical Support</div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Auto-refresh live board every 4 seconds
+function refreshBoard() {
+    fetch('/api/queue/public')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('totalWaiting').textContent = data.total_waiting;
+            document.getElementById('estWait').textContent = data.avg_wait;
+            document.getElementById('doneToday').textContent = data.completed_today;
+            if (data.now_serving) {
+                document.getElementById('nowServingToken').textContent = data.now_serving.token_number;
+                document.getElementById('nowServingName').textContent = data.now_serving.name;
+            } else {
+                document.getElementById('nowServingToken').textContent = '----';
+                document.getElementById('nowServingName').textContent = 'No active token';
+            }
+            document.getElementById('nextTokenNum').textContent =
+                data.next_token ? data.next_token.token_number : '—';
+        });
+}
+setInterval(refreshBoard, 4000);
+</script>
+{% endblock %}
